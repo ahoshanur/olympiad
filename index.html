@@ -42,8 +42,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Poppins,syste
 main{max-width:1080px;margin:auto;padding:16px;display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:860px){main{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start;padding:28px 16px}}
 .pv{background:var(--card);border-radius:18px;padding:10px;box-shadow:0 10px 30px rgba(15,45,99,.15);position:relative}
-#cv{display:block;width:auto;max-width:100%;max-height:74vh;height:auto;margin:auto;border-radius:10px;touch-action:none;cursor:grab;background:#e3ebf7}
-#cv:active{cursor:grabbing}
+#cv{display:block;width:auto;max-width:100%;max-height:74vh;height:auto;margin:auto;border-radius:10px;touch-action:manipulation;background:#e3ebf7}
+#cv.ov{cursor:grab}
+#cv.drag{cursor:grabbing}
 .hint{font-size:13px;color:var(--mute);text-align:center;margin:8px 0 2px}
 .pn{background:var(--card);border-radius:18px;padding:18px;box-shadow:0 10px 30px rgba(15,45,99,.1);display:grid;gap:16px}
 .st{display:block}
@@ -72,10 +73,19 @@ button{font:700 16px Poppins,sans-serif;min-height:48px;border-radius:12px;borde
 .dis{font-size:14px;margin:0;background:#fff4c7;color:#4a3a00;border-radius:10px;padding:10px 12px}
 .pr{font-size:13px;color:var(--mute);background:light-dark(#f3f7fe,#0e1d40);border-radius:10px;padding:10px 12px;margin:0}
 </style>
-<div class="iab" id="iab"><p>📱 You opened this inside Facebook/Messenger. It works here too: after you tap <b>Download image</b>, long-press the picture to save it. If that fails, tap <b>⋮</b> or <b>…</b> at the top and choose <b>Open in browser</b>.</p></div>
+<div class="gate" id="gate" hidden>
+<div class="gc">
+<div class="gi">🌐</div>
+<h2>Open in your browser</h2>
+<p>This page does not work inside Facebook or Messenger. Please open it in <b>Chrome</b> or <b>Safari</b> to make and download your pass.</p>
+<a class="gb" id="gchrome" hidden>Open in Chrome</a>
+<ol id="gsteps"></ol>
+<button type="button" id="gcopy" class="gb2">Copy link</button>
+<p class="gm" id="gmsg"></p>
+</div></div>
 <main>
 <section class="pv"><canvas id="cv" width="1080" height="1350" aria-label="Preview of your photo frame"></canvas>
-<p class="hint">Drag the photo to move it · pinch or use the slider to zoom</p></section>
+<p class="hint">Drag inside the photo to move it · pinch or use the slider to zoom</p></section>
 
 <section class="pn">
 <div class="st"><span class="n">1</span><div><b>Add your photo</b>
@@ -101,8 +111,18 @@ button{font:700 16px Poppins,sans-serif;min-height:48px;border-radius:12px;borde
 </main>
 
 <style>
-.iab{display:none;max-width:1080px;margin:12px auto 0;padding:0 16px}
-.iab p{margin:0;background:#fff4c7;color:#4a3a00;border-radius:12px;padding:10px 14px;font-size:14px}
+.gate{position:fixed;inset:0;z-index:20;background:linear-gradient(150deg,#0b1f4d,#0f2d63 55%,#1a4fa0);color:#fff;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
+.gate[hidden]{display:none}
+.gc{max-width:420px;text-align:center}
+.gi{font-size:54px}
+.gc h2{font:italic 900 30px/1.1 Montserrat,sans-serif;margin:8px 0 10px}
+.gc p{margin:0 0 16px;color:#dbe6ff}
+.gc ol{text-align:left;background:rgba(255,255,255,.08);border-radius:14px;padding:14px 14px 14px 34px;margin:0 0 16px;line-height:1.7}
+.gc ol b{color:#ffd23f}
+.gb{display:flex;align-items:center;justify-content:center;min-height:52px;border-radius:12px;background:#ffd23f;color:#0b1f4d;font:800 17px Montserrat,sans-serif;text-decoration:none;margin-bottom:12px}
+.gb[hidden]{display:none}
+.gb2{width:100%;background:#fff;color:#0b1f4d}
+.gm{font-size:14px;margin-top:10px!important;min-height:1em}
 .ov{position:fixed;inset:0;background:rgba(5,14,35,.88);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;z-index:9}
 .ov.on{display:flex}
 .ov img{max-width:100%;max-height:72vh;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.5);-webkit-touch-callout:default}
@@ -208,15 +228,19 @@ $('reset').addEventListener('click',()=>{st.zoom=1;st.ox=st.oy=0;$('zoom').value
 // drag + pinch
 const pts=new Map();let pinch=null;
 const k=()=>W/cv.getBoundingClientRect().width;
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===2){const[a,b]=[...pts.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),z:st.zoom}}});
+function inPhoto(cx,cy){const r=cv.getBoundingClientRect(),q=W/r.width,px=(cx-r.left)*q,py=(cy-r.top)*q;return px>=P.x&&px<=P.x+PS&&py>=P.y&&py<=P.y+PS}
+cv.addEventListener('touchstart',e=>{if([...e.touches].some(t=>inPhoto(t.clientX,t.clientY)))e.preventDefault()},{passive:false});
+cv.addEventListener('touchmove',e=>{if(pts.size)e.preventDefault()},{passive:false});
+cv.addEventListener('mousemove',e=>{if(!pts.size)cv.classList.toggle('ov',inPhoto(e.clientX,e.clientY))});
+cv.addEventListener('pointerdown',e=>{if(!pts.size&&!inPhoto(e.clientX,e.clientY))return;cv.classList.add('drag');cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===2){const[a,b]=[...pts.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),z:st.zoom}}});
 cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!st.img)return;const p=pts.get(e.pointerId);
  if(pts.size===1){st.ox+=(e.clientX-p.x)*k();st.oy+=(e.clientY-p.y)*k()}
  pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(pts.size===2&&pinch){const[a,b]=[...pts.values()];st.zoom=Math.min(4,Math.max(1,pinch.z*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d));$('zoom').value=st.zoom}
  clamp();draw()});
-const up=e=>{pts.delete(e.pointerId);if(pts.size<2)pinch=null};
+const up=e=>{pts.delete(e.pointerId);if(pts.size<2)pinch=null;if(!pts.size)cv.classList.remove('drag')};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-cv.addEventListener('wheel',e=>{if(!st.img)return;e.preventDefault();st.zoom=Math.min(4,Math.max(1,st.zoom*(e.deltaY<0?1.06:.94)));$('zoom').value=st.zoom;clamp();draw()},{passive:false});
+cv.addEventListener('wheel',e=>{if(!st.img||!inPhoto(e.clientX,e.clientY))return;e.preventDefault();st.zoom=Math.min(4,Math.max(1,st.zoom*(e.deltaY<0?1.06:.94)));$('zoom').value=st.zoom;clamp();draw()},{passive:false});
 
 // save / share
 function msg(t){$('msg').textContent=t}
@@ -225,7 +249,10 @@ const blob=()=>new Promise(r=>cv.toBlob(r,'image/png'));
 function ready(){if(!st.img){msg('Please add your photo first.');return false}if(!$('name').value.trim()){msg('Please write your name first.');$('name').focus();return false}return true}
 let dlcap=null;window.claude?.use?.('downloads').then(d=>dlcap=d).catch(()=>{});
 const inApp=/FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram/i.test(navigator.userAgent);
-if(inApp)$('iab').style.display='block';
+if(inApp){const g=$('gate'),and=/Android/i.test(navigator.userAgent),url=location.href;g.hidden=false;document.body.style.overflow='hidden';
+ if(and){const c=$('gchrome');c.hidden=false;c.href='intent://'+location.host+location.pathname+'#Intent;scheme=https;package=com.android.chrome;end'}
+ $('gsteps').innerHTML=and?'<li>Tap <b>⋮</b> (three dots) at the top right</li><li>Choose <b>Open in browser</b> or <b>Open in Chrome</b></li>':'<li>Tap <b>…</b> or <b>⋯</b> at the top or bottom right</li><li>Choose <b>Open in Safari</b> or <b>Open in external browser</b></li>';
+ $('gcopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(url);$('gmsg').textContent='Link copied. Paste it in Chrome or Safari.'}catch(e){$('gmsg').textContent=url}})}
 function show(t){$('ovi').src=cv.toDataURL('image/png');$('ovt').textContent=t;$('ov').classList.add('on')}
 $('ovc').addEventListener('click',()=>$('ov').classList.remove('on'));
 $('dl').addEventListener('click',async()=>{if(!ready())return;
